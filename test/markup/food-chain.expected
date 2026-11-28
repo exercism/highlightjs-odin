@@ -1,0 +1,93 @@
+<span class="hljs-keyword">package</span> food_chain
+
+<span class="hljs-keyword">import</span> <span class="hljs-string">&quot;core:strings&quot;</span>
+
+<span class="hljs-title class_">Animal</span> :: <span class="hljs-keyword">struct</span> {
+	name:      <span class="hljs-type">string</span>,
+	name_long: <span class="hljs-type">Maybe</span>(<span class="hljs-type">string</span>),
+	phrase:    <span class="hljs-type">string</span>,
+	next:      <span class="hljs-type">Maybe</span>(^Animal),
+}
+
+fly := Animal {
+	name   = <span class="hljs-string">&quot;fly&quot;</span>,
+	phrase = <span class="hljs-string">&quot;I don&#x27;t know why she swallowed the fly. Perhaps she&#x27;ll die.&quot;</span>,
+}
+spider := Animal {
+	name      = <span class="hljs-string">&quot;spider&quot;</span>,
+	name_long = <span class="hljs-string">&quot;spider that wriggled and jiggled and tickled inside her&quot;</span>,
+	phrase    = <span class="hljs-string">&quot;It wriggled and jiggled and tickled inside her.&quot;</span>,
+	next      = &amp;fly,
+}
+bird := Animal {
+	name   = <span class="hljs-string">&quot;bird&quot;</span>,
+	phrase = <span class="hljs-string">&quot;How absurd to swallow a bird!&quot;</span>,
+	next   = &amp;spider,
+}
+cat := Animal {
+	name   = <span class="hljs-string">&quot;cat&quot;</span>,
+	phrase = <span class="hljs-string">&quot;Imagine that, to swallow a cat!&quot;</span>,
+	next   = &amp;bird,
+}
+dog := Animal {
+	name   = <span class="hljs-string">&quot;dog&quot;</span>,
+	phrase = <span class="hljs-string">&quot;What a hog, to swallow a dog!&quot;</span>,
+	next   = &amp;cat,
+}
+goat := Animal {
+	name   = <span class="hljs-string">&quot;goat&quot;</span>,
+	phrase = <span class="hljs-string">&quot;Just opened her throat and swallowed a goat!&quot;</span>,
+	next   = &amp;dog,
+}
+cow := Animal {
+	name   = <span class="hljs-string">&quot;cow&quot;</span>,
+	phrase = <span class="hljs-string">&quot;I don&#x27;t know how she swallowed a cow!&quot;</span>,
+	next   = &amp;goat,
+}
+horse := Animal {
+	name   = <span class="hljs-string">&quot;horse&quot;</span>,
+	phrase = <span class="hljs-string">&quot;She&#x27;s dead, of course!&quot;</span>,
+}
+
+verses := [<span class="hljs-number">8</span>]Animal{fly, spider, bird, cat, dog, goat, cow, horse}
+
+<span class="hljs-title function_">generate_verse</span> :: <span class="hljs-keyword">proc</span>(builder: ^strings.Builder, i: <span class="hljs-type">int</span>) {
+	animal: <span class="hljs-type">Maybe</span>(^Animal) = &amp;verses[i]
+	node, ok := animal.?
+	<span class="hljs-keyword">if</span> !ok {
+		<span class="hljs-keyword">return</span>
+	}
+	strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, <span class="hljs-string">&quot;I know an old lady who swallowed a &quot;</span>)
+	strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, node.name)
+	strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, <span class="hljs-string">&quot;.<span class="hljs-char escape_">\n</span>&quot;</span>)
+	<span class="hljs-keyword">if</span> node.next != <span class="hljs-literal">nil</span> {
+		strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, node.phrase)
+		strings.<span class="hljs-title function_ invoke__">write_rune</span>(builder, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\n</span>&#x27;</span>)
+	}
+	<span class="hljs-keyword">for</span> {
+		node = animal.? <span class="hljs-keyword">or_break</span>
+		<span class="hljs-keyword">if</span> node.next == <span class="hljs-literal">nil</span> {
+			strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, node.phrase)
+			strings.<span class="hljs-title function_ invoke__">write_rune</span>(builder, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\n</span>&#x27;</span>)
+		} <span class="hljs-keyword">else</span> {
+			next := node.next.?
+			strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, <span class="hljs-string">&quot;She swallowed the &quot;</span>)
+			strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, node.name)
+			strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, <span class="hljs-string">&quot; to catch the &quot;</span>)
+			name := next.name_long.? <span class="hljs-keyword">or_else</span> next.name
+			strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, name)
+			strings.<span class="hljs-title function_ invoke__">write_string</span>(builder, <span class="hljs-string">&quot;.<span class="hljs-char escape_">\n</span>&quot;</span>)
+		}
+		animal = node.next
+	}
+}
+
+<span class="hljs-title function_">recite</span> :: <span class="hljs-keyword">proc</span>(start, end: <span class="hljs-type">int</span>) -&gt; <span class="hljs-type">string</span> {
+	builder := strings.<span class="hljs-title function_ invoke__">builder_make</span>()
+	<span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> start - <span class="hljs-number">1</span> ..&lt; end {
+		<span class="hljs-title function_ invoke__">generate_verse</span>(&amp;builder, i)
+		strings.<span class="hljs-title function_ invoke__">write_rune</span>(&amp;builder, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\n</span>&#x27;</span>)
+	}
+	<span class="hljs-keyword">return</span> strings.<span class="hljs-title function_ invoke__">trim_right_space</span>(strings.<span class="hljs-title function_ invoke__">to_string</span>(builder))
+}
+

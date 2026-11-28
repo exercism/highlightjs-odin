@@ -1,0 +1,48 @@
+<span class="hljs-meta">#+build linux, darwin</span>
+<span class="hljs-keyword">package</span> syntax
+
+<span class="hljs-keyword">import</span> <span class="hljs-string">&quot;core:fmt&quot;</span>
+<span class="hljs-keyword">import</span> rl <span class="hljs-string">&quot;vendor:raylib&quot;</span>
+
+<span class="hljs-comment">/* Block comments <span class="hljs-comment">/* nest */</span> in Odin. */</span>
+<span class="hljs-comment">// A line comment.</span>
+
+<span class="hljs-title class_">Colour</span> :: <span class="hljs-keyword">enum</span> <span class="hljs-type">u8</span> { Red, Green }
+<span class="hljs-title class_">Handler</span> :: <span class="hljs-meta">#type</span> <span class="hljs-keyword">proc</span>(x: <span class="hljs-type">int</span>) -&gt; <span class="hljs-type">bool</span>
+<span class="hljs-title class_">Id</span> :: <span class="hljs-keyword">distinct</span> <span class="hljs-type">u32</span>
+<span class="hljs-title class_">Pair</span> :: <span class="hljs-keyword">struct</span>(<span class="hljs-type">$A</span>, <span class="hljs-type">$B</span>: <span class="hljs-type">typeid</span>) { first: A, second: B }
+<span class="hljs-title class_">Shape</span> :: <span class="hljs-keyword">union</span> <span class="hljs-meta">#no_nil</span> { Circle, Square }
+<span class="hljs-title class_">Flags</span> :: <span class="hljs-keyword">bit_set</span>[Colour; <span class="hljs-type">u8</span>]
+
+MAX :: <span class="hljs-number">1_000</span>
+ON_LINUX :: <span class="hljs-built_in">ODIN_OS</span> == .Linux
+
+numbers := [?]<span class="hljs-type">f64</span>{<span class="hljs-number">0</span>, <span class="hljs-number">1.5</span>, <span class="hljs-number">2e10</span>, <span class="hljs-number">3.25e-2</span>, <span class="hljs-number">0x1F</span>, <span class="hljs-number">0b1010</span>, <span class="hljs-number">0o17</span>, <span class="hljs-number">4i</span>}
+runes := [?]<span class="hljs-type">rune</span>{<span class="hljs-string">&#x27;a&#x27;</span>, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\n</span>&#x27;</span>, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\&#x27;</span>&#x27;</span>, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\\</span>&#x27;</span>, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\x41</span>&#x27;</span>, <span class="hljs-string">&#x27;<span class="hljs-char escape_">\u00e9</span>&#x27;</span>}
+text := <span class="hljs-string">&quot;tab<span class="hljs-char escape_">\t</span>here <span class="hljs-char escape_">\&quot;</span>quoted<span class="hljs-char escape_">\&quot;</span>&quot;</span>
+raw := <span class="hljs-string">`C:\no\escapes`</span>
+uninitialised: [<span class="hljs-number">8</span>]<span class="hljs-type">int</span> = <span class="hljs-literal">---</span>
+maybe: <span class="hljs-type">Maybe</span>(<span class="hljs-type">int</span>)
+
+<span class="hljs-meta">@(private = <span class="hljs-string">&quot;file&quot;</span>)</span>
+<span class="hljs-title function_">helper</span> :: <span class="hljs-meta">#force_inline</span> <span class="hljs-keyword">proc</span> <span class="hljs-string">&quot;contextless&quot;</span> (values: []<span class="hljs-type">$T</span>) -&gt; (total: T) {
+	<span class="hljs-meta">#no_bounds_check</span> <span class="hljs-keyword">for</span> v, i <span class="hljs-keyword">in</span> values {
+		total += v
+	}
+	<span class="hljs-keyword">return</span>
+}
+
+<span class="hljs-title function_">add</span> :: <span class="hljs-keyword">proc</span>{add_int, add_float}
+
+<span class="hljs-meta">@(test)</span>
+<span class="hljs-title function_">test_add</span> :: <span class="hljs-keyword">proc</span>(t: ^testing.T) {
+	n := <span class="hljs-keyword">cast</span>(<span class="hljs-type">int</span>)<span class="hljs-built_in">len</span>(values)
+	x := <span class="hljs-type">int</span>(<span class="hljs-number">3.7</span>) <span class="hljs-keyword">or_else</span> <span class="hljs-number">0</span>
+	<span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-number">0</span>..&lt;<span class="hljs-number">10</span> <span class="hljs-keyword">do</span> fmt.<span class="hljs-title function_ invoke__">println</span>(i)
+	<span class="hljs-meta">#partial</span> <span class="hljs-keyword">switch</span> c {
+	<span class="hljs-keyword">case</span> .Red: fmt.<span class="hljs-title function_ invoke__">printf</span>(<span class="hljs-string">&quot;%v<span class="hljs-char escape_">\n</span>&quot;</span>, c)
+	}
+	<span class="hljs-keyword">defer</span> <span class="hljs-built_in">delete</span>(n)
+	<span class="hljs-keyword">when</span> <span class="hljs-built_in">ODIN_DEBUG</span> { <span class="hljs-built_in">assert</span>(n &gt; <span class="hljs-number">0</span>) }
+}
+

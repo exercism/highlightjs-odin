@@ -1,0 +1,77 @@
+<span class="hljs-keyword">package</span> bank_account
+
+<span class="hljs-keyword">import</span> <span class="hljs-string">&quot;core:sync&quot;</span>
+
+<span class="hljs-title class_">TransactionResult</span> :: <span class="hljs-keyword">enum</span> {
+	Success,
+	Account_Not_Open,
+	Account_Already_Open,
+	Invalid_Amount,
+	Not_Enough_Balance,
+}
+
+<span class="hljs-title class_">Account</span> :: <span class="hljs-keyword">struct</span> {
+	balance:     <span class="hljs-type">u32</span>,
+	account_mtx: sync.Mutex,
+	is_open:     <span class="hljs-type">bool</span>,
+}
+
+<span class="hljs-title function_">open</span> :: <span class="hljs-keyword">proc</span>(self: ^Account) -&gt; TransactionResult {
+	sync.<span class="hljs-title function_ invoke__">mutex_lock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">defer</span> sync.<span class="hljs-title function_ invoke__">mutex_unlock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">if</span> self.is_open {
+		<span class="hljs-keyword">return</span> .Account_Already_Open
+	}
+	self.is_open = <span class="hljs-literal">true</span>
+	self.balance = <span class="hljs-number">0</span>
+	<span class="hljs-keyword">return</span> .Success
+}
+
+<span class="hljs-title function_">close</span> :: <span class="hljs-keyword">proc</span>(self: ^Account) -&gt; TransactionResult {
+	sync.<span class="hljs-title function_ invoke__">mutex_lock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">defer</span> sync.<span class="hljs-title function_ invoke__">mutex_unlock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">if</span> !self.is_open {
+		<span class="hljs-keyword">return</span> .Account_Not_Open
+	}
+	self.is_open = <span class="hljs-literal">false</span>
+	<span class="hljs-keyword">return</span> .Success
+}
+
+<span class="hljs-title function_">read_balance</span> :: <span class="hljs-keyword">proc</span>(self: ^Account) -&gt; (<span class="hljs-type">u32</span>, TransactionResult) {
+	sync.<span class="hljs-title function_ invoke__">mutex_lock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">defer</span> sync.<span class="hljs-title function_ invoke__">mutex_unlock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">if</span> !self.is_open {
+		<span class="hljs-keyword">return</span> <span class="hljs-number">0</span>, .Account_Not_Open
+	}
+	<span class="hljs-keyword">return</span> self.balance, .Success
+}
+
+<span class="hljs-title function_">deposit</span> :: <span class="hljs-keyword">proc</span>(self: ^Account, amount: <span class="hljs-type">u32</span>) -&gt; TransactionResult {
+	<span class="hljs-keyword">if</span> amount == <span class="hljs-number">0</span> {
+		<span class="hljs-keyword">return</span> .Invalid_Amount
+	}
+	sync.<span class="hljs-title function_ invoke__">mutex_lock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">defer</span> sync.<span class="hljs-title function_ invoke__">mutex_unlock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">if</span> !self.is_open {
+		<span class="hljs-keyword">return</span> .Account_Not_Open
+	}
+	self.balance += amount
+	<span class="hljs-keyword">return</span> .Success
+}
+
+<span class="hljs-title function_">withdraw</span> :: <span class="hljs-keyword">proc</span>(self: ^Account, amount: <span class="hljs-type">u32</span>) -&gt; TransactionResult {
+	<span class="hljs-keyword">if</span> amount == <span class="hljs-number">0</span> {
+		<span class="hljs-keyword">return</span> .Invalid_Amount
+	}
+	sync.<span class="hljs-title function_ invoke__">mutex_lock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">defer</span> sync.<span class="hljs-title function_ invoke__">mutex_unlock</span>(&amp;self.account_mtx)
+	<span class="hljs-keyword">if</span> !self.is_open {
+		<span class="hljs-keyword">return</span> .Account_Not_Open
+	}
+	<span class="hljs-keyword">if</span> self.balance &gt;= amount {
+		self.balance -= amount
+		<span class="hljs-keyword">return</span> .Success
+	}
+	<span class="hljs-keyword">return</span> .Not_Enough_Balance
+}
+

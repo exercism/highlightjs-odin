@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Odin playground</title>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/default.min.css"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  </head>
+  <body>
+    <pre style="white-space: pre-wrap">
+        <code class="language-odin">
+#+build linux, darwin
+package syntax
+
+import "core:fmt"
+import rl "vendor:raylib"
+
+/* Block comments /* nest */ in Odin. */
+// A line comment.
+
+Colour :: enum u8 { Red, Green }
+Handler :: #type proc(x: int) -&gt; bool
+Id :: distinct u32
+Pair :: struct($A, $B: typeid) { first: A, second: B }
+Shape :: union #no_nil { Circle, Square }
+Flags :: bit_set[Colour; u8]
+
+MAX :: 1_000
+ON_LINUX :: ODIN_OS == .Linux
+
+numbers := [?]f64{0, 1.5, 2e10, 3.25e-2, 0x1F, 0b1010, 0o17, 4i}
+runes := [?]rune{'a', '\n', '\'', '\\', '\x41', '\u00e9'}
+text := "tab\there \"quoted\""
+raw := `C:\no\escapes`
+uninitialised: [8]int = ---
+maybe: Maybe(int)
+
+@(private = "file")
+helper :: #force_inline proc "contextless" (values: []$T) -&gt; (total: T) {
+	#no_bounds_check for v, i in values {
+		total += v
+	}
+	return
+}
+
+add :: proc{add_int, add_float}
+
+@(test)
+test_add :: proc(t: ^testing.T) {
+	n := cast(int)len(values)
+	x := int(3.7) or_else 0
+	for i in 0..&lt;10 do fmt.println(i)
+	#partial switch c {
+	case .Red: fmt.printf("%v\n", c)
+	}
+	defer delete(n)
+	when ODIN_DEBUG { assert(n &gt; 0) }
+}
+</code>
+
+    </pre>
+    <script type="module">
+      import hljsDefineOdin from "./src/odin.ts";
+      hljs.registerLanguage("odin", hljsDefineOdin);
+      hljs.highlightAll();
+    </script>
+  </body>
+</html>

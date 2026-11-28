@@ -1,0 +1,315 @@
+<span class="hljs-keyword">package</span> forth
+
+<span class="hljs-keyword">import</span> <span class="hljs-string">&quot;core:slice&quot;</span>
+<span class="hljs-keyword">import</span> <span class="hljs-string">&quot;core:strconv&quot;</span>
+<span class="hljs-keyword">import</span> <span class="hljs-string">&quot;core:strings&quot;</span>
+
+<span class="hljs-comment">// Forth is a low-level stack-based programming language. Words (primitives and user-defined)</span>
+<span class="hljs-comment">// are kept in a dictionary and pretty-much every word can be redefined.</span>
+<span class="hljs-comment">// See https://www.forth.org/index.html to learn more.</span>
+
+<span class="hljs-title class_">Error</span> :: <span class="hljs-keyword">enum</span> {
+	None,
+	Cant_Nest_Definitions,
+	Cant_Redefine_Compilation_Word,
+	Cant_Redefine_Number,
+	Divide_By_Zero,
+	Incomplete_Definition,
+	Stack_Underflow,
+	Unknown_Word,
+	Unimplemented,
+}
+
+<span class="hljs-comment">// Instruction define a forth word, including the ones defined by the user.</span>
+<span class="hljs-title class_">Primitive_Instruction</span> :: <span class="hljs-meta">#type</span> <span class="hljs-keyword">proc</span>(vm: ^Forth_VM) -&gt; Error
+
+User_Defined_Instruction :: []Instruction
+
+<span class="hljs-comment">// Note: In languages that support closure (like Go) we can</span>
+<span class="hljs-comment">// go by with just one type of instruction (`proc(vm: ^Forth_VM) -&gt; Error`).</span>
+<span class="hljs-comment">// In Odin we can &#x27;generate&#x27; procedures at runtime with a non-constant payload</span>
+<span class="hljs-comment">// like an integer or a list of instructions so we do use an`union` instead.</span>
+<span class="hljs-title class_">Instruction</span> :: <span class="hljs-keyword">union</span> <span class="hljs-meta">#no_nil</span> {
+	Primitive_Instruction,
+	User_Defined_Instruction,
+	<span class="hljs-type">int</span>,
+}
+
+<span class="hljs-title class_">Forth_VM</span> :: <span class="hljs-keyword">struct</span> {
+	<span class="hljs-comment">// The Forth stack where instructions take their arguments and post their result.</span>
+	stack:     Stack,
+	<span class="hljs-comment">// The definition of all the Forth words (including the built-in words).</span>
+	dict:      <span class="hljs-keyword">map</span>[<span class="hljs-type">string</span>]Instruction,
+	<span class="hljs-comment">// List of all the user defined words.</span>
+	<span class="hljs-comment">// They will need to be de-allocated when we destroy the VM.</span>
+	<span class="hljs-comment">// If we were just deleting words in the dictionary, we would miss the user defined words that have</span>
+	<span class="hljs-comment">// been redefined (i.e. their body still exist, but they can&#x27;t be looked up in the dictionary)</span>
+	user_defs: [<span class="hljs-keyword">dynamic</span>]User_Defined_Instruction,
+}
+
+<span class="hljs-comment">// Creates a Forth Virtual Machine.</span>
+<span class="hljs-title function_">create_forth_vm</span> :: <span class="hljs-keyword">proc</span>() -&gt; Forth_VM {
+
+	vm: Forth_VM
+	vm.stack = <span class="hljs-title function_ invoke__">create_stack</span>()
+	vm.dict = <span class="hljs-built_in">make</span>(<span class="hljs-keyword">map</span>[<span class="hljs-type">string</span>]Instruction)
+	vm.user_defs = <span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]User_Defined_Instruction)
+
+	<span class="hljs-comment">// Define the built-in functions (except &quot;:&quot; and &quot;;&quot; which are hard-coded</span>
+	<span class="hljs-comment">// in the interpreter).</span>
+	vm.dict[<span class="hljs-string">&quot;+&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">2</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, <span class="hljs-built_in">pop</span>(&amp;v.stack) + <span class="hljs-built_in">pop</span>(&amp;v.stack))
+		<span class="hljs-keyword">return</span> .None
+	}
+
+	vm.dict[<span class="hljs-string">&quot;-&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">2</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		a, b := <span class="hljs-built_in">pop</span>(&amp;v.stack), <span class="hljs-built_in">pop</span>(&amp;v.stack)
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, b - a)
+		<span class="hljs-keyword">return</span> .None
+	}
+
+	vm.dict[<span class="hljs-string">&quot;*&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">2</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, <span class="hljs-built_in">pop</span>(&amp;v.stack) * <span class="hljs-built_in">pop</span>(&amp;v.stack))
+		<span class="hljs-keyword">return</span> <span class="hljs-literal">nil</span>
+	}
+
+	vm.dict[<span class="hljs-string">&quot;/&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">2</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">peek</span>(v.stack, <span class="hljs-number">0</span>) == <span class="hljs-number">0</span> {
+			<span class="hljs-keyword">return</span> .Divide_By_Zero
+		}
+		a, b := <span class="hljs-built_in">pop</span>(&amp;v.stack), <span class="hljs-built_in">pop</span>(&amp;v.stack)
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, b / a)
+		<span class="hljs-keyword">return</span> .None
+	}
+
+	vm.dict[<span class="hljs-string">&quot;dup&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">1</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, <span class="hljs-title function_ invoke__">peek</span>(v.stack, <span class="hljs-number">0</span>))
+		<span class="hljs-keyword">return</span> .None
+	}
+
+	vm.dict[<span class="hljs-string">&quot;drop&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">1</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		<span class="hljs-built_in">pop</span>(&amp;v.stack)
+		<span class="hljs-keyword">return</span> .None
+	}
+
+	vm.dict[<span class="hljs-string">&quot;swap&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">2</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		a, b := <span class="hljs-built_in">pop</span>(&amp;v.stack), <span class="hljs-built_in">pop</span>(&amp;v.stack)
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, a)
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, b)
+		<span class="hljs-keyword">return</span> .None
+	}
+
+	vm.dict[<span class="hljs-string">&quot;over&quot;</span>] = <span class="hljs-keyword">proc</span>(v: ^Forth_VM) -&gt; Error {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">size</span>(v.stack) &lt; <span class="hljs-number">2</span> {
+			<span class="hljs-keyword">return</span> .Stack_Underflow
+		}
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, <span class="hljs-title function_ invoke__">peek</span>(v.stack, <span class="hljs-number">1</span>))
+		<span class="hljs-keyword">return</span> <span class="hljs-literal">nil</span>
+	}
+	<span class="hljs-keyword">return</span> vm
+}
+
+<span class="hljs-title function_">destroy_forth_vm</span> :: <span class="hljs-keyword">proc</span>(v: ^Forth_VM) {
+
+	<span class="hljs-title function_ invoke__">destroy_stack</span>(&amp;v.stack)
+	<span class="hljs-keyword">for</span> &amp;def <span class="hljs-keyword">in</span> v.user_defs {
+		<span class="hljs-built_in">delete</span>(def)
+	}
+	<span class="hljs-built_in">delete</span>(v.user_defs)
+	<span class="hljs-built_in">delete</span>(v.dict)
+}
+
+<span class="hljs-comment">// Evaluates fires a Forth VM and feeds it the user input lines.</span>
+<span class="hljs-comment">// It return the state of the Forth VM stack and an error if one occurs.</span>
+<span class="hljs-title function_">evaluate</span> :: <span class="hljs-keyword">proc</span>(input: ..<span class="hljs-type">string</span>) -&gt; (output: []<span class="hljs-type">int</span>, error: Error) {
+
+	vm := <span class="hljs-title function_ invoke__">create_forth_vm</span>()
+
+	<span class="hljs-keyword">defer</span> {
+		<span class="hljs-title function_ invoke__">destroy_forth_vm</span>(&amp;vm)
+		<span class="hljs-built_in">free_all</span>(<span class="hljs-keyword">context</span>.temp_allocator)
+	}
+	<span class="hljs-title function_ invoke__">eval</span>(&amp;vm, input) <span class="hljs-keyword">or_return</span>
+
+	output = slice.<span class="hljs-title function_ invoke__">clone</span>(vm.stack.data[:])
+	<span class="hljs-keyword">return</span>
+}
+
+<span class="hljs-comment">// Evaluates the user input.</span>
+<span class="hljs-title function_">eval</span> :: <span class="hljs-keyword">proc</span>(v: ^Forth_VM, input: []<span class="hljs-type">string</span>) -&gt; Error {
+
+	<span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> input {
+		<span class="hljs-comment">// This Forth version is case insensitive.</span>
+		lc_line := strings.<span class="hljs-title function_ invoke__">to_lower</span>(line, <span class="hljs-keyword">context</span>.temp_allocator)
+		words := strings.<span class="hljs-title function_ invoke__">split</span>(lc_line, <span class="hljs-string">&quot; &quot;</span>, <span class="hljs-keyword">context</span>.temp_allocator)
+		<span class="hljs-title function_ invoke__">interp</span>(v, words) <span class="hljs-keyword">or_return</span>
+	}
+	<span class="hljs-keyword">return</span> .None
+}
+
+<span class="hljs-comment">// Interprets the input words one at a time.</span>
+<span class="hljs-comment">// - Integers are pushed on the stack</span>
+<span class="hljs-comment">// - : ... ; compiles a new word</span>
+<span class="hljs-comment">// Anything else is interpreted as a word to be looked-up and executed</span>
+<span class="hljs-title function_">interp</span> :: <span class="hljs-keyword">proc</span>(v: ^Forth_VM, words: []<span class="hljs-type">string</span>) -&gt; Error {
+
+	<span class="hljs-keyword">for</span> idx := <span class="hljs-number">0</span>; idx &lt; <span class="hljs-built_in">len</span>(words); idx += <span class="hljs-number">1</span> {
+		word := words[idx]
+		number, is_number := strconv.<span class="hljs-title function_ invoke__">parse_int</span>(word, <span class="hljs-number">10</span>)
+		<span class="hljs-keyword">switch</span> {
+		<span class="hljs-keyword">case</span> is_number:
+			<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, number)
+		<span class="hljs-keyword">case</span> word == <span class="hljs-string">&quot;:&quot;</span>:
+			next_idx := <span class="hljs-title function_ invoke__">compile</span>(v, idx + <span class="hljs-number">1</span>, words) <span class="hljs-keyword">or_return</span>
+			<span class="hljs-comment">// Skip ahead to the token after &#x27;;&#x27;</span>
+			idx = next_idx
+		<span class="hljs-keyword">case</span>:
+			instr, ok := v.dict[word]
+			<span class="hljs-keyword">if</span> !ok {
+				<span class="hljs-keyword">return</span> .Unknown_Word
+			}
+			<span class="hljs-title function_ invoke__">exec</span>(v, instr) <span class="hljs-keyword">or_return</span>
+		}
+	}
+	<span class="hljs-keyword">return</span> .None
+}
+
+<span class="hljs-comment">// Executes an instruction, arguments are taken from the stack</span>
+<span class="hljs-comment">// and return value put on the stack.</span>
+<span class="hljs-title function_">exec</span> :: <span class="hljs-keyword">proc</span>(v: ^Forth_VM, instr: Instruction) -&gt; Error {
+
+	<span class="hljs-keyword">switch</span> code <span class="hljs-keyword">in</span> instr {
+	<span class="hljs-keyword">case</span> Primitive_Instruction:
+		<span class="hljs-title function_ invoke__">code</span>(v) <span class="hljs-keyword">or_return</span>
+	<span class="hljs-keyword">case</span> User_Defined_Instruction:
+		<span class="hljs-keyword">for</span> subinstr <span class="hljs-keyword">in</span> code {
+			<span class="hljs-title function_ invoke__">exec</span>(v, subinstr) <span class="hljs-keyword">or_return</span>
+		}
+	<span class="hljs-keyword">case</span> <span class="hljs-type">int</span>:
+		<span class="hljs-title function_ invoke__">push</span>(&amp;v.stack, code)
+	}
+	<span class="hljs-keyword">return</span> .None
+}
+
+<span class="hljs-comment">// compiles the word coming next in the input.</span>
+<span class="hljs-comment">// It returns the index in the input where the interpreter should</span>
+<span class="hljs-comment">// resume or an error if compilation failed.</span>
+<span class="hljs-title function_">compile</span> :: <span class="hljs-keyword">proc</span>(v: ^Forth_VM, idx: <span class="hljs-type">int</span>, words: []<span class="hljs-type">string</span>) -&gt; (next_idx: <span class="hljs-type">int</span>, error: Error) {
+
+	<span class="hljs-comment">// When we redefine a word, previous word definition using the old</span>
+	<span class="hljs-comment">// definition will still work since they contain a reference to the old</span>
+	<span class="hljs-comment">// instruction in their code. Words defined after this one, will lookup</span>
+	<span class="hljs-comment">// and use the new definition.</span>
+	<span class="hljs-comment">//</span>
+	<span class="hljs-comment">// If compilation is successful, we build on the fly an instruction that</span>
+	<span class="hljs-comment">// will execute the definition in order.</span>
+	<span class="hljs-comment">//</span>
+	<span class="hljs-comment">// Note that this implementation prevents us from implementing the Forth word &quot;forget&quot;.</span>
+	wordname := words[idx]
+	<span class="hljs-comment">// For now doesn&#x27;t allow redefinition of &quot;:&quot; and &quot;;&quot;.</span>
+	<span class="hljs-keyword">if</span> wordname == <span class="hljs-string">&quot;:&quot;</span> || wordname == <span class="hljs-string">&quot;;&quot;</span> {
+		error = .Cant_Redefine_Compilation_Word
+		<span class="hljs-keyword">return</span>
+	}
+	<span class="hljs-comment">// Not allowed to redefine numbers.</span>
+	<span class="hljs-keyword">if</span> _, is_number := strconv.<span class="hljs-title function_ invoke__">parse_int</span>(wordname, <span class="hljs-number">10</span>); is_number {
+		error = .Cant_Redefine_Number
+		<span class="hljs-keyword">return</span>
+	}
+	end_of_def := <span class="hljs-literal">false</span>
+	code := <span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]Instruction)
+
+	def_loop: <span class="hljs-keyword">for</span> i := idx + <span class="hljs-number">1</span>; i &lt; <span class="hljs-built_in">len</span>(words); i += <span class="hljs-number">1</span> {
+		word := words[i]
+		number, is_number := strconv.<span class="hljs-title function_ invoke__">parse_int</span>(word, <span class="hljs-number">10</span>)
+		<span class="hljs-keyword">switch</span> {
+		<span class="hljs-keyword">case</span> is_number:
+			<span class="hljs-built_in">append</span>(&amp;code, number)
+		<span class="hljs-keyword">case</span> word == <span class="hljs-string">&quot;:&quot;</span>:
+			error = .Cant_Nest_Definitions
+			<span class="hljs-keyword">return</span>
+		<span class="hljs-keyword">case</span> word == <span class="hljs-string">&quot;;&quot;</span>:
+			end_of_def = <span class="hljs-literal">true</span>
+			next_idx = i + <span class="hljs-number">1</span>
+			<span class="hljs-keyword">break</span> def_loop
+		<span class="hljs-keyword">case</span>:
+			instr, ok := v.dict[word]
+			<span class="hljs-keyword">if</span> !ok {
+				error = .Unknown_Word
+				<span class="hljs-keyword">return</span>
+			}
+			<span class="hljs-built_in">append</span>(&amp;code, instr)
+		}
+	}
+	<span class="hljs-keyword">if</span> !end_of_def {
+		error = .Incomplete_Definition
+		<span class="hljs-keyword">return</span>
+	}
+	def := code[:]
+	<span class="hljs-built_in">append</span>(&amp;v.user_defs, def)
+	v.dict[wordname] = def
+	<span class="hljs-keyword">return</span>
+}
+
+<span class="hljs-comment">// Simple Stack for the Forth VM.</span>
+<span class="hljs-comment">// There is no protection against accessing an empty stack because</span>
+<span class="hljs-comment">// this is taken care of in the Forth Virtual Machine.</span>
+<span class="hljs-title class_">Stack</span> :: <span class="hljs-keyword">struct</span> {
+	data: [<span class="hljs-keyword">dynamic</span>]<span class="hljs-type">int</span>,
+}
+
+<span class="hljs-title function_">create_stack</span> :: <span class="hljs-keyword">proc</span>() -&gt; Stack {
+
+	<span class="hljs-keyword">return</span> Stack{<span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]<span class="hljs-type">int</span>)}
+}
+
+<span class="hljs-title function_">destroy_stack</span> :: <span class="hljs-keyword">proc</span>(s: ^Stack) {
+
+	<span class="hljs-built_in">delete</span>(s.data)
+}
+
+<span class="hljs-title function_">size</span> :: <span class="hljs-keyword">proc</span>(s: Stack) -&gt; <span class="hljs-type">int</span> {
+
+	<span class="hljs-keyword">return</span> <span class="hljs-built_in">len</span>(s.data)
+}
+
+<span class="hljs-title function_">pop</span> :: <span class="hljs-keyword">proc</span>(s: ^Stack) -&gt; <span class="hljs-type">int</span> {
+
+	stack_len := <span class="hljs-built_in">len</span>(s.data)
+	value := s.data[stack_len - <span class="hljs-number">1</span>]
+	<span class="hljs-built_in">unordered_remove</span>(&amp;s.data, stack_len - <span class="hljs-number">1</span>)
+	<span class="hljs-keyword">return</span> value
+}
+
+<span class="hljs-title function_">peek</span> :: <span class="hljs-keyword">proc</span>(s: Stack, nth_pos: <span class="hljs-type">int</span>) -&gt; <span class="hljs-type">int</span> {
+
+	stack_len := <span class="hljs-built_in">len</span>(s.data)
+	<span class="hljs-keyword">return</span> s.data[stack_len - nth_pos - <span class="hljs-number">1</span>]
+}
+
+<span class="hljs-title function_">push</span> :: <span class="hljs-keyword">proc</span>(s: ^Stack, value: <span class="hljs-type">int</span>) {
+
+	<span class="hljs-built_in">append</span>(&amp;s.data, value)
+}
+

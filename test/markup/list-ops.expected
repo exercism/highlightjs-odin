@@ -1,0 +1,91 @@
+<span class="hljs-keyword">package</span> list_ops
+
+<span class="hljs-comment">// All procedures use prefix `ls_` to avoid conflict</span>
+<span class="hljs-comment">// with Odin built-in `append()` and `map`.</span>
+
+<span class="hljs-comment">// Returns a new list with &#x27;other&#x27; appended to &#x27;l&#x27;.</span>
+<span class="hljs-title function_">ls_append</span> :: <span class="hljs-keyword">proc</span>(l: []<span class="hljs-type">$T</span>, other: []T) -&gt; []T {
+
+	new_list := <span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]T, <span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(l) + <span class="hljs-built_in">len</span>(other))
+	<span class="hljs-built_in">append</span>(&amp;new_list, ..l)
+	<span class="hljs-built_in">append</span>(&amp;new_list, ..other)
+	<span class="hljs-keyword">return</span> new_list[:]
+}
+
+<span class="hljs-comment">// Creates a new list by concatenating all the argument lists.</span>
+<span class="hljs-title function_">ls_concat</span> :: <span class="hljs-keyword">proc</span>(lists: [][]<span class="hljs-type">$T</span>) -&gt; []T {
+
+	total_elements := <span class="hljs-number">0</span>
+	<span class="hljs-keyword">for</span> list <span class="hljs-keyword">in</span> lists {
+		total_elements += <span class="hljs-built_in">len</span>(list)
+	}
+	final_list := <span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]T, <span class="hljs-number">0</span>, total_elements)
+	<span class="hljs-keyword">for</span> list <span class="hljs-keyword">in</span> lists {
+		<span class="hljs-built_in">append</span>(&amp;final_list, ..list)
+	}
+	<span class="hljs-keyword">return</span> final_list[:]
+}
+
+<span class="hljs-comment">// Returns a list with only the elements for which the</span>
+<span class="hljs-comment">// predicate &#x27;pred&#x27; is true.</span>
+<span class="hljs-title function_">ls_filter</span> :: <span class="hljs-keyword">proc</span>(l: []<span class="hljs-type">$T</span>, pred: <span class="hljs-keyword">proc</span>(element: T) -&gt; <span class="hljs-type">bool</span>) -&gt; []T {
+
+	filtered_list := <span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]T, <span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(l))
+	<span class="hljs-keyword">for</span> element <span class="hljs-keyword">in</span> l {
+		<span class="hljs-keyword">if</span> <span class="hljs-title function_ invoke__">pred</span>(element) {
+			<span class="hljs-built_in">append</span>(&amp;filtered_list, element)
+		}
+	}
+	<span class="hljs-keyword">return</span> filtered_list[:]
+}
+
+<span class="hljs-comment">// Returns the length of the list.</span>
+<span class="hljs-title function_">ls_length</span> :: <span class="hljs-keyword">proc</span>(l: []<span class="hljs-type">$T</span>) -&gt; <span class="hljs-type">int</span> {
+
+	<span class="hljs-keyword">return</span> <span class="hljs-built_in">len</span>(l)
+}
+
+<span class="hljs-comment">// Returns a list containing the result of calling &#x27;transform&#x27;</span>
+<span class="hljs-comment">// on each element of the list.</span>
+<span class="hljs-title function_">ls_map</span> :: <span class="hljs-keyword">proc</span>(l: []<span class="hljs-type">$T</span>, transform: <span class="hljs-keyword">proc</span>(element: T) -&gt; <span class="hljs-type">$U</span>) -&gt; []U {
+
+	mapped_list := <span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]U, <span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(l))
+	<span class="hljs-keyword">for</span> element <span class="hljs-keyword">in</span> l {
+		<span class="hljs-built_in">append</span>(&amp;mapped_list, <span class="hljs-title function_ invoke__">transform</span>(element))
+	}
+	<span class="hljs-keyword">return</span> mapped_list[:]
+}
+
+<span class="hljs-comment">// Returns the result of applying repeatively  &#x27;acc = fn(acc, e)&#x27; for each</span>
+<span class="hljs-comment">// element e of the list (left-to-right), initializing &#x27;acc&#x27; with &#x27;initial_value&#x27;.</span>
+<span class="hljs-title function_">ls_foldl</span> :: <span class="hljs-keyword">proc</span>(l: []<span class="hljs-type">$T</span>, initial_value: <span class="hljs-type">$U</span>, fn: <span class="hljs-keyword">proc</span>(acc: U, element: T) -&gt; U) -&gt; U {
+
+	acc := initial_value
+	<span class="hljs-keyword">for</span> element <span class="hljs-keyword">in</span> l {
+		acc = <span class="hljs-title function_ invoke__">fn</span>(acc, element)
+	}
+	<span class="hljs-keyword">return</span> acc
+}
+
+<span class="hljs-comment">// Returns the result of applying repeatively  &#x27;acc = fn(acc, e)&#x27; for each</span>
+<span class="hljs-comment">// element e of the list (right-to-left), initializing &#x27;acc&#x27; with &#x27;initial_value&#x27;.</span>
+<span class="hljs-title function_">ls_foldr</span> :: <span class="hljs-keyword">proc</span>(l: []<span class="hljs-type">$T</span>, initial_value: <span class="hljs-type">$U</span>, fn: <span class="hljs-keyword">proc</span>(acc: U, element: T) -&gt; U) -&gt; U {
+
+	acc := initial_value
+	<span class="hljs-keyword">for</span> i := <span class="hljs-built_in">len</span>(l) - <span class="hljs-number">1</span>; i &gt;= <span class="hljs-number">0</span>; i -= <span class="hljs-number">1</span> {
+		acc = <span class="hljs-title function_ invoke__">fn</span>(acc, l[i])
+	}
+	<span class="hljs-keyword">return</span> acc
+}
+
+<span class="hljs-comment">// Returns a list with all the elements of the list in</span>
+<span class="hljs-comment">// reverse order.</span>
+<span class="hljs-title function_">ls_reverse</span> :: <span class="hljs-keyword">proc</span>(l: []<span class="hljs-type">$T</span>) -&gt; []T {
+
+	reversed_list := <span class="hljs-built_in">make</span>([<span class="hljs-keyword">dynamic</span>]T, <span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(l))
+	<span class="hljs-keyword">for</span> i := <span class="hljs-built_in">len</span>(l) - <span class="hljs-number">1</span>; i &gt;= <span class="hljs-number">0</span>; i -= <span class="hljs-number">1</span> {
+		<span class="hljs-built_in">append</span>(&amp;reversed_list, l[i])
+	}
+	<span class="hljs-keyword">return</span> reversed_list[:]
+}
+
